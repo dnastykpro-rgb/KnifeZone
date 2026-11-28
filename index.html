@@ -6,28 +6,34 @@
     <title>KnifeZone</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: 'Segoe UI', Roboto, sans-serif; }
-        body, html { width: 100%; height: 100%; overflow: hidden; background: #ff9a9e; touch-action: none; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #74b9ff; touch-action: none; }
         #game-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
         
         .hud { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
-        .top-bar { display: flex; justify-content: space-between; align-items: center; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
         .badge { background: rgba(255, 255, 255, 0.92); padding: 10px 18px; border-radius: 50px; font-weight: 900; color: #2f3542; font-size: 18px; box-shadow: 0 5px 15px rgba(0,0,0,0.15); }
-        .title-pill { background: rgba(30, 34, 43, 0.75); color: #fff; padding: 8px 20px; border-radius: 50px; font-weight: 800; font-size: 16px; letter-spacing: 1px; }
+        .title-pill { background: rgba(30, 34, 43, 0.78); color: #fff; padding: 8px 18px; border-radius: 50px; font-weight: 800; font-size: 15px; }
         
         .hint { text-align: center; color: #fff; font-weight: 900; font-size: 20px; text-shadow: 0 3px 10px rgba(0,0,0,0.4); animation: pulse 1.4s infinite; }
         
         .bottom-bar { display: flex; justify-content: space-between; align-items: flex-end; }
-        .knife-btn { pointer-events: auto; width: 68px; height: 68px; border-radius: 20px; background: #ffffff; border: 4px solid #ffa502; box-shadow: 0 6px 0 #e67e22; font-size: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.1s; }
-        .knife-btn:active { transform: scale(0.9); }
+        .action-btn { pointer-events: auto; height: 64px; padding: 0 18px; border-radius: 20px; background: #ffffff; border: 4px solid #ffa502; box-shadow: 0 6px 0 #e67e22; font-size: 22px; font-weight: 900; color: #2f3542; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: transform 0.1s; }
+        .action-btn:active { transform: scale(0.92); }
+        .pvp-btn { border-color: #ff4757; box-shadow: 0 6px 0 #c0392b; }
 
         .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(20, 24, 32, 0.75); backdrop-filter: blur(5px); z-index: 20; display: flex; align-items: center; justify-content: center; padding: 20px; }
         .hidden { display: none !important; }
-        .card { background: #fff; border-radius: 24px; padding: 26px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.3); pointer-events: auto; }
-        .card h2 { font-size: 26px; color: #2f3542; margin-bottom: 12px; }
-        .card p { color: #57606f; font-size: 16px; margin-bottom: 20px; }
+        .card { background: #fff; border-radius: 24px; padding: 26px; width: 100%; max-width: 350px; text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.3); pointer-events: auto; }
+        .card h2 { font-size: 24px; color: #2f3542; margin-bottom: 12px; }
+        .card p { color: #57606f; font-size: 15px; margin-bottom: 16px; }
         
-        .btn { width: 100%; padding: 15px; border: none; border-radius: 16px; font-size: 18px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #2ed573, #1eae58); box-shadow: 0 6px 0 #198c46; cursor: pointer; margin-top: 8px; }
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 16px; font-size: 17px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #2ed573, #1eae58); box-shadow: 0 6px 0 #198c46; cursor: pointer; margin-top: 8px; }
+        .btn-red { background: linear-gradient(135deg, #ff4757, #ff6b81); box-shadow: 0 6px 0 #c0392b; }
+        .btn-gray { background: #dfe4ea; color: #2f3542; box-shadow: 0 6px 0 #a4b0be; }
         .btn:active { transform: scale(0.94); }
+
+        .code-input { width: 100%; padding: 12px; font-size: 24px; font-weight: 900; text-align: center; letter-spacing: 6px; border: 3px solid #dfe4ea; border-radius: 14px; margin-bottom: 10px; outline: none; }
+        .room-code-box { font-size: 32px; font-weight: 900; color: #ff4757; background: #fff0f1; padding: 10px; border-radius: 14px; letter-spacing: 6px; margin-bottom: 12px; }
         
         .skins-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
         .skin-item { padding: 12px; border-radius: 14px; border: 3px solid #dfe4ea; font-weight: 800; cursor: pointer; background: #f8f9fa; color: #2f3542; }
@@ -43,36 +49,57 @@
     <div class="hud">
         <div class="top-bar">
             <div class="badge">⭐ <span id="score-val">0</span></div>
-            <div class="title-pill">KNIFEZONE • УР. <span id="level-val">1</span></div>
+            <div class="title-pill" id="mode-pill">УРОВЕНЬ <span id="level-val">1</span></div>
         </div>
 
-        <div id="swipe-hint" class="hint">Свайпни вверх и вправо, чтобы кинуть нож!</div>
+        <div id="swipe-hint" class="hint">Нажимай на экран, чтобы прыгать!</div>
 
         <div class="bottom-bar">
-            <button id="open-skins-btn" class="knife-btn" title="Выбрать нож">🗡️</button>
+            <button id="open-skins-btn" class="action-btn">🗡️</button>
+            <button id="open-pvp-btn" class="action-btn pvp-btn">⚔️ 1 на 1</button>
         </div>
     </div>
 
-    <!-- ОКНО ВЫБОРА СКИНОВ НОЖЕЙ -->
+    <!-- МАГАЗИН МЕЧЕЙ -->
     <div id="skins-modal" class="overlay hidden">
         <div class="card">
-            <h2>ВЫБОР НОЖА</h2>
+            <h2>МАГАЗИН МЕЧЕЙ</h2>
             <div class="skins-grid" id="skins-list"></div>
             <button id="close-skins-btn" class="btn">ГОТОВО</button>
         </div>
     </div>
 
-    <!-- ОКНО ПОБЕДЫ -->
-    <div id="win-modal" class="overlay hidden">
+    <!-- МУЛЬТИПЛЕЕР ПО КОДУ -->
+    <div id="pvp-modal" class="overlay hidden">
         <div class="card">
-            <h2>УРОВЕНЬ ПРОЙДЕН!</h2>
-            <p>Очки: <strong id="win-score">0</strong></p>
-            <button id="next-level-btn" class="btn">СЛЕДУЮЩИЙ УРОВЕНЬ</button>
+            <h2>ИГРА ПО КОДУ (1 НА 1)</h2>
+            <div id="pvp-setup">
+                <p>Создай комнату или введи 4-значный код друга:</p>
+                <button id="create-room-btn" class="btn btn-red">СОЗДАТЬ КОМНАТУ</button>
+                <div style="margin: 14px 0; font-weight: 800; color: #a4b0be;">— ИЛИ —</div>
+                <input type="tel" id="join-code-input" class="code-input" placeholder="0000" maxlength="4">
+                <button id="join-room-btn" class="btn">ВОЙТИ ПО КОДУ</button>
+            </div>
+            <div id="pvp-waiting" class="hidden">
+                <p>Твой код комнаты (отправь другу):</p>
+                <div class="room-code-box" id="created-code-val">----</div>
+                <p id="pvp-status-text">Ожидание соперника...</p>
+                <button id="leave-pvp-btn" class="btn btn-gray">ВЫЙТИ ИЗ МАТЧА</button>
+            </div>
+            <button id="close-pvp-btn" class="btn btn-gray" style="margin-top: 12px;">ЗАКРЫТЬ</button>
         </div>
     </div>
 
-    <!-- Подключаем 3D и физический движок -->
+    <!-- ПОБЕДА / ИТОГ МАТЧА -->
+    <div id="win-modal" class="overlay hidden">
+        <div class="card">
+            <h2 id="win-title">УРОВЕНЬ ПРОЙДЕН!</h2>
+            <p>Звёзды: <strong id="win-score">0</strong></p>
+            <button id="next-level-btn" class="btn">ПРОДОЛЖИТЬ</button>
+        </div>
+    </div>
+
     <script src="three.js"></script>
-    <script src="game.js?v=5"></script>
+    <script src="game.js?v=6"></script>
 </body>
 </html>
