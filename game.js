@@ -1,16 +1,18 @@
-// === НАСТРОЙКИ И СКИНЫ НОЖЕЙ ===
+// === МАГАЗИН МЕЧЕЙ И КЛИНКОВ (ЦЕНА В ЗВЁЗДАХ И УРОВЕНЬ) ===
 const KNIFE_SKINS = new Array(
-    { name: 'Классик', blade: 0x00d2d3, handle: 0x5f27cd },
-    { name: 'Золотой', blade: 0xffd32a, handle: 0x2f3542 },
-    { name: 'Огненный', blade: 0xff4757, handle: 0xffa502 },
-    { name: 'Изумруд', blade: 0x2ed573, handle: 0x1e272e }
+    { name: 'Нож Новичка', price: 0, level: 1, blade: 0x00d2d3, handle: 0x5f27cd, len: 1.35, width: 0.32 },
+    { name: 'Золотой Кинжал', price: 150, level: 2, blade: 0xffd32a, handle: 0x2f3542, len: 1.55, width: 0.36 },
+    { name: 'Огненный Меч', price: 400, level: 3, blade: 0xff4757, handle: 0xffa502, len: 1.85, width: 0.40 },
+    { name: 'Изумрудная Катана', price: 800, level: 4, blade: 0x2ed573, handle: 0x1e272e, len: 2.10, width: 0.30 },
+    { name: 'Неоновый Клинок', price: 1500, level: 5, blade: 0x00f2fe, handle: 0x9b59b6, len: 2.30, width: 0.42 }
 );
 
 let currentSkinIdx = parseInt(localStorage.getItem('kz_skin')) || 0;
-let currentLevel = parseInt(localStorage.getItem('kz_level')) || 1;
-let score = 0;
+let unlockedSkins = JSON.parse(localStorage.getItem('kz_unlocked')) || new Array(0);
+let score = parseInt(localStorage.getItem('kz_stars')) || 0;
+let currentLevel = KNIFE_SKINS.at(currentSkinIdx).level;
 
-// === ИНИЦИАЛИЗАЦИЯ THREE.JS (НЕБО И ЗЕЛЁНАЯ ТРАВА) ===
+// === ИНИЦИАЛИЗАЦИЯ THREE.JS ===
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -18,7 +20,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x74b9ff); // Яркое голубое небо
+scene.background = new THREE.Color(0x74b9ff);
 scene.fog = new THREE.Fog(0x74b9ff, 35, 110);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
@@ -29,7 +31,6 @@ dirLight.position.set(12, 30, 20);
 dirLight.castShadow = true;
 scene.add(dirLight);
 
-// Зелёная лужайка далеко внизу (ниже уровня платформ) и холмы
 function createEnvironment() {
     const grassGeo = new THREE.PlaneGeometry(500, 200);
     const grassMat = new THREE.MeshStandardMaterial({ color: 0x2ed573, roughness: 0.9 });
@@ -38,7 +39,6 @@ function createEnvironment() {
     grass.position.set(100, -7.5, -10);
     scene.add(grass);
 
-    // Декоративные зелёные холмы на заднем плане
     const hillMat = new THREE.MeshStandardMaterial({ color: 0x26de81, roughness: 0.85 });
     for (let i = 0; i < 18; i++) {
         const radius = 6 + Math.random() * 6;
@@ -71,30 +71,36 @@ let knife = {
 let finishX = 30;
 let isLevelComplete = false;
 
-// === СОЗДАНИЕ 3D-НОЖА ===
+function saveStars(newVal) {
+    score = Math.max(0, newVal);
+    localStorage.setItem('kz_stars', score);
+    document.getElementById('score-val').textContent = score;
+}
+
+// === СОЗДАНИЕ 3D-МЕЧА / НОЖА ===
 function buildKnife(skinIdx) {
     if (knifeMesh) scene.remove(knifeMesh);
     const skin = KNIFE_SKINS.at(skinIdx % KNIFE_SKINS.length);
     knifeMesh = new THREE.Group();
 
     const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 1.35, 0.08),
-        new THREE.MeshStandardMaterial({ color: skin.blade, metalness: 0.4, roughness: 0.25 })
+        new THREE.BoxGeometry(skin.width, skin.len, 0.08),
+        new THREE.MeshStandardMaterial({ color: skin.blade, metalness: 0.45, roughness: 0.25 })
     );
-    blade.position.y = -0.35;
+    blade.position.y = -skin.len * 0.25;
     blade.castShadow = true;
 
     const guard = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.14, 0.18),
+        new THREE.BoxGeometry(skin.width * 1.9, 0.16, 0.2),
         new THREE.MeshStandardMaterial({ color: 0x2f3542 })
     );
-    guard.position.y = 0.35;
+    guard.position.y = skin.len * 0.28;
 
     const handle = new THREE.Mesh(
         new THREE.BoxGeometry(0.28, 0.85, 0.14),
         new THREE.MeshStandardMaterial({ color: skin.handle, roughness: 0.6 })
     );
-    handle.position.y = 0.8;
+    handle.position.y = skin.len * 0.28 + 0.45;
     handle.castShadow = true;
 
     knifeMesh.add(blade, guard, handle);
@@ -103,7 +109,7 @@ function buildKnife(skinIdx) {
 
 function resetKnife() {
     knife.x = 0;
-    knife.y = 2.3;
+    knife.y = 2.4;
     knife.vx = 0;
     knife.vy = 0;
     knife.rotZ = -0.35;
@@ -164,7 +170,7 @@ function generateLevel(lvl) {
     addPlatform(0, -1, 3.8, 5, 3.8, 0xffffff);
 
     let cursorX = 6.8;
-    const segments = 3 + Math.min(lvl, 4);
+    const segments = 3 + Math.min(lvl, 5);
     const dominoColors = new Array(0xffa502, 0xff6b81, 0x1e90ff, 0xff4757, 0x9b59b6);
 
     for (let s = 0; s < segments; s++) {
@@ -201,13 +207,12 @@ function generateLevel(lvl) {
     resetKnife();
 }
 
-// === МНОГОКРАТНЫЙ ПРЫЖОК ПО НАЖАТИЮ (ТАПУ) ===
+// === ПРЫЖОК ПО НАЖАТИЮ (ТАПУ) ===
 function jumpKnife() {
     if (isLevelComplete) return;
     document.getElementById('swipe-hint').classList.add('hidden');
 
     knife.grounded = false;
-    // Прыгаем высоко вверх, а вперед летим умеренно (можно нажимать много раз в воздухе!)
     knife.vy = 13.5;
     knife.vx = 5.4;
     knife.vrotZ = -10.5;
@@ -231,12 +236,11 @@ function animate() {
 
     if (!knife.grounded) {
         const prevY = knife.y;
-        knife.vy -= 30 * dt; // Гравитация
+        knife.vy -= 30 * dt;
         knife.x += knife.vx * dt;
         knife.y += knife.vy * dt;
         knife.rotZ += knife.vrotZ * dt;
 
-        // Проверка приземления на любую платформу
         if (knife.vy < 0) {
             for (let i = 0; i < platforms.length; i++) {
                 const p = platforms.at(i);
@@ -260,37 +264,35 @@ function animate() {
             }
         }
 
-        // Падение в яму (ниже уровня травы)
+        // Падение в яму
         if (knife.y < -6.8) {
-            score = Math.max(0, score - 50);
-            document.getElementById('score-val').textContent = score;
+            saveStars(score - 30);
             resetKnife();
         }
     }
 
-    // Проверка победы
+    // Проверка победы на уровне
     if (!isLevelComplete && knife.grounded && Math.abs(knife.x - finishX) < 2.3) {
         isLevelComplete = true;
-        score += 250;
-        document.getElementById('score-val').textContent = score;
+        saveStars(score + 150);
         document.getElementById('win-score').textContent = score;
         document.getElementById('win-modal').classList.remove('hidden');
     }
 
-    // Близкая камера, следящая за ножом
+    // Опущенная камера (более горизонтальный ракурс прямо на нож)
     if (knifeMesh) {
         knifeMesh.position.set(knife.x, knife.y, 0);
         knifeMesh.rotation.z = knife.rotZ;
 
-        const targetCamX = knife.x + 2.4;
-        const targetCamY = Math.max(knife.y + 2.2, 2.5);
+        const targetCamX = knife.x + 2.5;
+        const targetCamY = Math.max(knife.y + 0.65, 1.1); // Камера опущена ниже!
         camera.position.x += (targetCamX - camera.position.x) * 0.12;
         camera.position.y += (targetCamY - camera.position.y) * 0.12;
-        camera.position.z = 9.8; // Камера намного ближе к ножу
-        camera.lookAt(knife.x + 2.8, knife.y + 0.4, 0);
+        camera.position.z = 9.5;
+        camera.lookAt(knife.x + 2.8, knife.y + 0.15, 0);
     }
 
-    // Сбивание доминошек и шаров
+    // Сбивание доминошек и шаров за звёзды
     for (let i = 0; i < props.length; i++) {
         const pr = props.at(i);
         if (!pr.hit) {
@@ -300,8 +302,7 @@ function animate() {
                 pr.vx = 5 + Math.random() * 5;
                 pr.vy = 6 + Math.random() * 5;
                 pr.vrot = (Math.random() - 0.5) * 14;
-                score += 25;
-                document.getElementById('score-val').textContent = score;
+                saveStars(score + 20);
             }
         } else {
             pr.vy -= 28 * dt;
@@ -314,23 +315,68 @@ function animate() {
     renderer.render(scene, camera);
 }
 
-// === ИНТЕРФЕЙС ===
-function initUI() {
+// === МАГАЗИН МЕЧЕЙ ЗА ЗВЁЗДЫ И ИНТЕРФЕЙС ===
+function renderShop() {
     const skinsList = document.getElementById('skins-list');
+    skinsList.innerHTML = '';
+
     KNIFE_SKINS.forEach((skin, idx) => {
+        const isUnlocked = unlockedSkins.includes(idx);
+        const isSelected = (idx === currentSkinIdx);
+
         const item = document.createElement('div');
-        item.className = 'skin-item' + (idx === currentSkinIdx ? ' active' : '');
-        item.textContent = skin.name;
+        item.className = 'skin-item' + (isSelected ? ' active' : '');
+
+        let statusText = '';
+        if (isSelected) {
+            statusText = '✅ Выбрано';
+        } else if (isUnlocked) {
+            statusText = 'Выбрать (Ур. ' + skin.level + ')';
+        } else {
+            statusText = '⭐ ' + skin.price + ' (Ур. ' + skin.level + ')';
+        }
+
+        item.innerHTML = '<div>' + skin.name + '</div><small style="color:#57606f;">' + statusText + '</small>';
+
         item.onclick = () => {
-            currentSkinIdx = idx;
-            localStorage.setItem('kz_skin', idx);
-            Array.from(skinsList.children).forEach((el, i) => el.classList.toggle('active', i === idx));
-            buildKnife(idx);
+            if (isUnlocked) {
+                selectSword(idx);
+            } else if (score >= skin.price) {
+                saveStars(score - skin.price);
+                unlockedSkins.push(idx);
+                localStorage.setItem('kz_unlocked', JSON.stringify(unlockedSkins));
+                selectSword(idx);
+            } else {
+                item.style.borderColor = '#ff4757';
+                setTimeout(() => { item.style.borderColor = '#dfe4ea'; }, 400);
+            }
         };
+
         skinsList.appendChild(item);
     });
+}
+
+function selectSword(idx) {
+    currentSkinIdx = idx;
+    localStorage.setItem('kz_skin', idx);
+    buildKnife(idx);
+
+    // Покупка/выбор более крутого меча повышает уровень!
+    const swordLevel = KNIFE_SKINS.at(idx).level;
+    if (swordLevel > currentLevel) {
+        currentLevel = swordLevel;
+        localStorage.setItem('kz_level', currentLevel);
+        generateLevel(currentLevel);
+    }
+    renderShop();
+}
+
+function initUI() {
+    document.getElementById('score-val').textContent = score;
+    renderShop();
 
     document.getElementById('open-skins-btn').onclick = () => {
+        renderShop();
         document.getElementById('skins-modal').classList.remove('hidden');
     };
     document.getElementById('close-skins-btn').onclick = () => {
@@ -338,6 +384,7 @@ function initUI() {
     };
     document.getElementById('next-level-btn').onclick = () => {
         document.getElementById('win-modal').classList.add('hidden');
+        // Перезапускаем трассу текущего уровня (или поднимаем на +1)
         currentLevel += 1;
         localStorage.setItem('kz_level', currentLevel);
         generateLevel(currentLevel);
