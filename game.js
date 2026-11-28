@@ -10,7 +10,7 @@ let currentSkinIdx = parseInt(localStorage.getItem('kz_skin')) || 0;
 let currentLevel = parseInt(localStorage.getItem('kz_level')) || 1;
 let score = 0;
 
-// === ИНИЦИАЛИЗАЦИЯ THREE.JS ===
+// === ИНИЦИАЛИЗАЦИЯ THREE.JS (НЕБО И ЗЕЛЁНАЯ ТРАВА) ===
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -18,28 +18,49 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xff9a9e);
-scene.fog = new THREE.Fog(0xff9a9e, 35, 110);
+scene.background = new THREE.Color(0x74b9ff); // Яркое голубое небо
+scene.fog = new THREE.Fog(0x74b9ff, 35, 110);
 
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 150);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.72));
-const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-dirLight.position.set(15, 35, 25);
+scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+dirLight.position.set(12, 30, 20);
 dirLight.castShadow = true;
 scene.add(dirLight);
+
+// Зелёная лужайка далеко внизу (ниже уровня платформ) и холмы
+function createEnvironment() {
+    const grassGeo = new THREE.PlaneGeometry(500, 200);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x2ed573, roughness: 0.9 });
+    const grass = new THREE.Mesh(grassGeo, grassMat);
+    grass.rotation.x = -Math.PI / 2;
+    grass.position.set(100, -7.5, -10);
+    scene.add(grass);
+
+    // Декоративные зелёные холмы на заднем плане
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x26de81, roughness: 0.85 });
+    for (let i = 0; i < 18; i++) {
+        const radius = 6 + Math.random() * 6;
+        const height = 6 + Math.random() * 9;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 6), hillMat);
+        cone.position.set(-15 + i * 14, -7.5 + height / 2, -16 - Math.random() * 12);
+        scene.add(cone);
+    }
+}
+createEnvironment();
 
 // === ДАННЫЕ УРОВНЯ И ФИЗИКИ ===
 let levelGroup = new THREE.Group();
 scene.add(levelGroup);
 
-let platforms = new Array(); // { x, y, w, h, topY, leftX, rightX }
-let props = new Array();     // { mesh, vx, vy, vrot, hit, type }
+let platforms = new Array();
+let props = new Array();
 let knifeMesh = null;
 
 let knife = {
     x: 0,
-    y: 2.2,
+    y: 2.3,
     vx: 0,
     vy: 0,
     rotZ: -0.35,
@@ -49,19 +70,6 @@ let knife = {
 
 let finishX = 30;
 let isLevelComplete = false;
-
-// Горы на горизонте
-function createMountains() {
-    const mountMat = new THREE.MeshStandardMaterial({ color: 0xe57373, roughness: 0.9 });
-    for (let i = 0; i < 16; i++) {
-        const radius = 5 + Math.random() * 6;
-        const height = 8 + Math.random() * 12;
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 5), mountMat);
-        cone.position.set(-20 + i * 14, height / 2 - 4, -22 - Math.random() * 15);
-        scene.add(cone);
-    }
-}
-createMountains();
 
 // === СОЗДАНИЕ 3D-НОЖА ===
 function buildKnife(skinIdx) {
@@ -155,12 +163,12 @@ function generateLevel(lvl) {
     // Стартовая белая тумба
     addPlatform(0, -1, 3.8, 5, 3.8, 0xffffff);
 
-    let cursorX = 7.5;
+    let cursorX = 6.8;
     const segments = 3 + Math.min(lvl, 4);
-    const dominoColors = new Array(0xffa502, 0x2ed573, 0x1e90ff, 0xff4757, 0x00d2d3);
+    const dominoColors = new Array(0xffa502, 0xff6b81, 0x1e90ff, 0xff4757, 0x9b59b6);
 
     for (let s = 0; s < segments; s++) {
-        const tableWidth = 7.5 + Math.random() * 3.5;
+        const tableWidth = 7.0 + Math.random() * 3.0;
         const tableY = -1.5 + (Math.random() - 0.5) * 1.4;
 
         addPlatform(cursorX + tableWidth / 2, tableY, tableWidth, 3.5, 3.6, 0xffffff);
@@ -180,7 +188,7 @@ function generateLevel(lvl) {
             addDomino(startDomX + d * 0.9, tableY + 1.75 + 0.8, cHex);
         }
 
-        cursorX += tableWidth + 3.4 + Math.min(lvl * 0.2, 1.4);
+        cursorX += tableWidth + 3.6 + Math.min(lvl * 0.25, 1.5);
     }
 
     // Финишная платформа с лестницей
@@ -193,39 +201,26 @@ function generateLevel(lvl) {
     resetKnife();
 }
 
-// === УПРАВЛЕНИЕ СВАЙПОМ ===
-let touchStart = null;
-
-function onPointerDown(x, y) {
-    if (isLevelComplete || !knife.grounded) return;
-    touchStart = { x, y };
-}
-
-function onPointerUp(x, y) {
-    if (!touchStart || isLevelComplete || !knife.grounded) return;
-    const dx = x - touchStart.x;
-    const dy = touchStart.y - y;
-    touchStart = null;
-
-    if (dy < 25) return;
-
+// === МНОГОКРАТНЫЙ ПРЫЖОК ПО НАЖАТИЮ (ТАПУ) ===
+function jumpKnife() {
+    if (isLevelComplete) return;
     document.getElementById('swipe-hint').classList.add('hidden');
+
     knife.grounded = false;
-    knife.vy = Math.min(Math.max(dy * 0.06, 12), 21);
-    knife.vx = Math.min(Math.max(dx * 0.04 + 6.5, 4.5), 14.5);
-    knife.vrotZ = -9.5;
+    // Прыгаем высоко вверх, а вперед летим умеренно (можно нажимать много раз в воздухе!)
+    knife.vy = 13.5;
+    knife.vx = 5.4;
+    knife.vrotZ = -10.5;
 }
 
 canvas.addEventListener('touchstart', e => {
-    const t = e.touches.item(0);
-    onPointerDown(t.clientX, t.clientY);
+    e.preventDefault();
+    jumpKnife();
 });
-canvas.addEventListener('touchend', e => {
-    const t = e.changedTouches.item(0);
-    onPointerUp(t.clientX, t.clientY);
+
+canvas.addEventListener('mousedown', e => {
+    jumpKnife();
 });
-canvas.addEventListener('mousedown', e => onPointerDown(e.clientX, e.clientY));
-canvas.addEventListener('mouseup', e => onPointerUp(e.clientX, e.clientY));
 
 // === ФИЗИКА И ИГРОВОЙ ЦИКЛ ===
 const clock = new THREE.Clock();
@@ -236,25 +231,24 @@ function animate() {
 
     if (!knife.grounded) {
         const prevY = knife.y;
-        knife.vy -= 32 * dt; // Гравитация
+        knife.vy -= 30 * dt; // Гравитация
         knife.x += knife.vx * dt;
         knife.y += knife.vy * dt;
         knife.rotZ += knife.vrotZ * dt;
 
-        // Проверка приземления на любую платформу (лезвием, плашмя или рукояткой)
+        // Проверка приземления на любую платформу
         if (knife.vy < 0) {
             for (let i = 0; i < platforms.length; i++) {
                 const p = platforms.at(i);
                 if (knife.x >= p.leftX - 0.3 && knife.x <= p.rightX + 0.3) {
                     const landHeight = p.topY + 0.65;
-                    if (prevY >= landHeight - 0.4 && knife.y <= landHeight) {
+                    if (prevY >= landHeight - 0.45 && knife.y <= landHeight) {
                         knife.y = landHeight;
                         knife.vx = 0;
                         knife.vy = 0;
                         knife.vrotZ = 0;
                         knife.grounded = true;
 
-                        // Если приземлился плашмя — аккуратно выравниваем угол, если острием — оставляем воткнутым
                         const normAngle = Math.abs(knife.rotZ % (Math.PI * 2));
                         if (normAngle > 0.6 && normAngle < 5.6) {
                             knife.rotZ = Math.PI / 2;
@@ -266,8 +260,8 @@ function animate() {
             }
         }
 
-        // Падение в яму
-        if (knife.y < -7) {
+        // Падение в яму (ниже уровня травы)
+        if (knife.y < -6.8) {
             score = Math.max(0, score - 50);
             document.getElementById('score-val').textContent = score;
             resetKnife();
@@ -283,17 +277,17 @@ function animate() {
         document.getElementById('win-modal').classList.remove('hidden');
     }
 
-    // Обновляем позицию 3D-ножа и камеры
+    // Близкая камера, следящая за ножом
     if (knifeMesh) {
         knifeMesh.position.set(knife.x, knife.y, 0);
         knifeMesh.rotation.z = knife.rotZ;
 
-        const targetCamX = knife.x + 4.5;
-        const targetCamY = Math.max(knife.y + 4.2, 4.5);
-        camera.position.x += (targetCamX - camera.position.x) * 0.08;
-        camera.position.y += (targetCamY - camera.position.y) * 0.08;
-        camera.position.z = 16.5;
-        camera.lookAt(knife.x + 5.5, knife.y + 0.5, 0);
+        const targetCamX = knife.x + 2.4;
+        const targetCamY = Math.max(knife.y + 2.2, 2.5);
+        camera.position.x += (targetCamX - camera.position.x) * 0.12;
+        camera.position.y += (targetCamY - camera.position.y) * 0.12;
+        camera.position.z = 9.8; // Камера намного ближе к ножу
+        camera.lookAt(knife.x + 2.8, knife.y + 0.4, 0);
     }
 
     // Сбивание доминошек и шаров
